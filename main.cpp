@@ -1,5 +1,4 @@
 #include <iostream>
-#include <unordered_map>
 
 #include <aes.hpp>
 #include <HttpRequest.hpp>
@@ -16,40 +15,31 @@ static const uint8_t iv[16] = { 49, 50, 70, 71, 66, 51, 54, 45, 76, 69, 51, 45, 
 
 [[nodiscard]] static std::string gruzzleAuthz(const ProcessHandle& mod)
 {
-	std::cout << "Gruzzling";
-	std::unordered_map<std::string, int> candidates{};
-	const auto pattern = Pattern("3F 61 63 63 6F 75 6E 74 49 64 3D"); // ?accountId=
+	std::cout << "Gruzzling...";
+	const auto nonce_pattern = Pattern("22 4E 6F 6E 63 65 22 3A"); // "Nonce":
+	const auto id_pattern = Pattern("22 69 64 22 3A 22"); // "id":"
 	for (const auto& ai : mod.getAllocations())
 	{
-		if (auto res = mod.externalScan(ai.range, pattern))
+		if (auto nonce_res = mod.externalScan(ai.range, nonce_pattern))
 		{
-			res = res.add(11);
-
-			char accountId[24];
-			mod.externalRead(res, accountId, 24);
-			res = res.add(24);
-
-			res = res.add(7); // &nonce=
-
-			std::string authz = "?accountId=" + std::string(accountId, 24) + "&nonce=";
-			char c;
-			do
+			if (auto id_res = mod.externalScan(ai.range, id_pattern))
 			{
-				c = mod.externalRead<char>(res);
-				res = res.add(1);
-			} while (string::isNumberChar(c) && (authz.push_back(c), true));
-			std::cout << ".";
-			if (auto e = candidates.find(authz); e != candidates.end())
-			{
-				if (++e->second == 3)
+				std::string nonce;
+				nonce_res = nonce_res.add(8);
+				for (char c; c = mod.externalRead<char>(nonce_res), c != ',' && c != '}'; nonce_res = nonce_res.add(1))
 				{
-					std::cout << " The crumbs have been gruzzled." << std::endl;
-					return authz;
+					nonce.push_back(c);
 				}
-			}
-			else
-			{
-				candidates.emplace(authz, 1);
+
+				std::string id;
+				id_res = id_res.add(6);
+				for (char c; c = mod.externalRead<char>(id_res), c != '"'; id_res = id_res.add(1))
+				{
+					id.push_back(c);
+				}
+
+				std::cout << " The crumbs have been gruzzled." << std::endl;
+				return "?accountId=" + id + "&nonce=" + nonce;
 			}
 		}
 	}
